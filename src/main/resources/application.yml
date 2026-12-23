@@ -2,6 +2,12 @@ spring:
   application:
     name: course-waitlist
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, prometheus
+
 # The single offering this service manages. The application refuses to start if these are invalid.
 offering:
   course-code: CS201
