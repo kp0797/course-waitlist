@@ -173,15 +173,49 @@ Both use the same predicate, so the rule cannot differ between enrollment and pr
 | Waitlist | Insertion-ordered set | Iteration order is arrival order; re-adding a learner keeps their place |
 | Completed courses | Map of learner id to course codes | Read at startup from an external JSON file; stands in for a student-records system |
 
-## Invariants
+## Business Invariants and Verification Strategy
 
-These hold after every request, including refused ones:
+All rules are enforced in [CourseOffering](../src/main/java/com/example/waitlist/entity/CourseOffering.java).
+"Verified" means that the named tests pass and that they failed when a matching bug was added to a temporary copy.
 
-1. The number of enrolled learners never exceeds capacity.
-2. A learner is enrolled, waiting, or neither. They are never both and never listed twice.
-3. The waitlist stays in arrival order.
-4. Nobody receives a seat without meeting the prerequisite at that moment.
-5. A refused request changes nothing.
+| Business invariant | Implementation location | Test method | Verification status |
+|---|---|---|---|
+| 1. Enrolled learners never exceed capacity | `fillOpenSeats`, the only code that gives out seats | `eligibleLearnersJoinTheWaitlistInOrderWhenFull` | Verified |
+| 2. A learner has at most one active entry | `enroll`; both collections are sets, and promotion removes the learner from the waitlist | `repeatRequestFromEnrolledLearnerChangesNothing`, `repeatRequestFromWaitingLearnerKeepsTheirOriginalPlace` | Verified |
+| 3. Promotion is first come, first served | `fillOpenSeats`, which reads the waitlist in arrival order | `promotesWaitingLearnersInArrivalOrder`, `newcomerCannotOvertakeAWaitingLearnerWhoBecameEligible` | Verified |
+| 4. Nobody receives a seat while ineligible | `enroll` and `fillOpenSeats`, using the same predicate | `learnerWithoutPrerequisiteIsRefusedWhenSeatsAreOpen`, `seatStaysOpenWhenNobodyWaitingIsEligible` | Verified |
+| 5. Ineligible waiting learners are skipped but keep their place | `fillOpenSeats`, and `enroll` when they ask again | `skipsIneligibleLearnerAtTheFrontAndPromotesTheNextEligibleOne`, `skippedLearnerIsPromotedFirstOnceEligibleAgain`, `ineligibleWaitingLearnerWhoAsksAgainKeepsTheirPlace` | Verified |
+| 6. A drop frees a seat | `drop` | `opensASeatWhenNobodyIsWaiting` | Verified |
+| 7. A drop and its promotions are one step | `drop`, which holds the lock throughout | `readersNeverSeeADropWithoutItsPromotion` ᶜ | Verified by repetition |
+| 8. Refused requests, including repeated drops, change nothing | `drop` and `enroll`, which return before changing any state | `repeatedDropChangesNothingAndDoesNotPromoteAgain`, `waitingLearnerHoldsNoSeatToDrop`, `simultaneousRepeatedDropsPromoteOnlyOneLearner` ᶜ | Verified |
+| 9. Simultaneous requests never exceed capacity | The lock on `enroll` and `drop` | `simultaneousEnrollmentsNeverOversellSeats` ᶜ | Verified by repetition |
+
+Tests marked ᶜ are in
+[CourseOfferingConcurrencyTest](../src/test/java/com/example/waitlist/entity/CourseOfferingConcurrencyTest.java). The
+others are in [CourseOfferingTest](../src/test/java/com/example/waitlist/entity/CourseOfferingTest.java).
+
+A learner who loses the prerequisite after enrolling keeps their seat. This is deliberate, and is covered by
+`enrolledLearnerWhoLosesThePrerequisiteKeepsTheirSeat`.
+
+### What the tests assert
+
+- **Rule tests** check the result, then the exact contents and order of the enrolled list and waitlist. The only exception
+  is the test that rejects an invalid capacity, which has no state to check.
+- **Concurrency tests** release requests together, then check the final lists. `readersNeverSeeADropWithoutItsPromotion`
+  also reads the state continuously during 900 drops and expects never to see a free seat.
+- **HTTP tests** in [EnrollmentApiTest](../src/test/java/com/example/waitlist/controller/EnrollmentApiTest.java) check
+  status codes and error codes. The enrollment, duplicate, prerequisite, skipping and invalid-drop tests also read the
+  state back through `GET /api/offering`.
+
+### Remaining gaps
+
+- Four HTTP tests check only the response: `repeatedDropIsRefused`, `unknownLearnerCannotEnroll`,
+  `malformedEnrollRequestsAreRejected` and `invalidLearnerIdIsNamedInTheError`. The rule tests cover the state after a
+  repeated drop. The other requests are refused before they reach `CourseOffering`.
+- No test changes a learner's eligibility while other requests are running.
+- Simultaneous requests are tested on `CourseOffering` directly, not over HTTP.
+- A concurrency test can miss a race on any single run, so each scenario is repeated 20 times.
+- Refusing to start with an invalid capacity or no learner file setting was checked by hand, not by an automated test.
 
 ## Prerequisite and waitlist policy
 
@@ -276,8 +310,9 @@ are `synchronized`, so only one of them runs at a time, and each sees the comple
 | 4 | | Adds Ben: the course is now over capacity |
 
 **Dropping and promoting must be one step.** If the lock were released after the learner was removed but before
-promotion, another request could take the open seat ahead of the first person waiting. A reader could also see a free
-seat while eligible learners are still in the queue.
+promotion, others could see a free seat while eligible learners are still waiting. Another request could also fill the
+seat first, so the drop response would not say who was promoted. Queue order would still hold, because every request
+fills seats from the front of the queue.
 
 ### Why concurrent collections are not enough
 
