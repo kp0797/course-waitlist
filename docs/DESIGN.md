@@ -242,16 +242,115 @@ packaged application and is only used by the `local` profile; tests have their o
 In a full product these records would come from the student-records system. Only `LearnerDirectory` would need to change,
 along with the locking consideration described below.
 
-## Concurrency and persistence
+## Consistency Boundary and Concurrency Strategy
 
-Each operation on `CourseOffering` holds a single lock, so a drop and its promotion happen as one step. Two requests can
-never take the same seat. The work is short and in memory, so one lock is enough for one offering.
+### The boundary
 
-The eligibility check runs inside the lock. That is safe for an in-memory lookup. If it became a network call, it would
-need a timeout or a different approach, or one slow lookup would hold up every request.
+`CourseOffering` is the consistency boundary: every rule that must always hold can be checked and enforced inside this
+one object. `EnrollmentService` creates a single instance and keeps it private, so nothing else can change its state.
 
-State is not persisted. Moving to a database would mean replacing the lock with a transaction that locks the offering
-row, and adding a unique constraint on the learner.
+| State | Field | Can it change? |
+|---|---|---|
+| Enrolled learners | `enrolled`, a `LinkedHashSet` | Yes, only while holding the lock |
+| Waitlist | `waitlist`, a `LinkedHashSet` in arrival order | Yes, only while holding the lock |
+| Capacity | `capacity`, a `final int` | No, fixed at startup |
+
+These belong together because the rules span them: enrolled learners must not exceed capacity, and nobody may be both
+enrolled and waiting. `snapshot()` returns copies, so callers cannot change the originals.
+
+Learner records are outside the boundary. `CourseOffering` only asks its predicate whether a learner qualifies at that
+moment.
+
+### Why the methods are synchronized
+
+Spring handles requests on several threads, and they all share the same `CourseOffering`. `enroll`, `drop` and `snapshot`
+are `synchronized`, so only one of them runs at a time, and each sees the completed result of the previous one.
+
+**Checking capacity and adding a learner must be one step.** Without the lock, with one seat left:
+
+| Step | Request A | Request B |
+|---|---|---|
+| 1 | Sees 1 free seat | |
+| 2 | | Sees 1 free seat |
+| 3 | Adds Ana | |
+| 4 | | Adds Ben: the course is now over capacity |
+
+**Dropping and promoting must be one step.** If the lock were released after the learner was removed but before
+promotion, another request could take the open seat ahead of the first person waiting. A reader could also see a free
+seat while eligible learners are still in the queue.
+
+### Why concurrent collections are not enough
+
+`ConcurrentHashMap` makes each individual operation safe, not a sequence of them. Promotion reads the enrolled count,
+finds the first eligible learner, removes them from the waitlist and adds them to the enrolled set. Another thread could
+act between any two of those steps. `ConcurrentHashMap` also does not keep arrival order.
+
+`LearnerDirectory` does use a `ConcurrentHashMap`. That is enough there, because each lookup or update involves only one
+learner's record.
+
+### Why one intrinsic lock is sufficient
+
+- There is one offering, so there is no unrelated work for the lock to hold up.
+- The work under the lock is short and in memory. Logging and metric counters run after it is released.
+- Java releases the lock automatically, even if an exception is thrown.
+- `CourseOffering` uses only one lock and calls nothing that waits for another, so it cannot deadlock.
+
+### Assumptions
+
+- **One running copy** of the application holds all the state.
+- **The predicate stays fast.** It runs inside the lock. If it became a network call, one slow lookup would hold up every
+  request, so eligibility would need a timeout or a different approach.
+- **Queue order is the order in which requests get the lock.** For requests arriving at almost the same moment, Java does
+  not guarantee that this matches their network arrival order.
+- **Eligibility is judged when it is checked.** A later change to a learner's record is not applied to a seat already
+  given.
+
+### Limits with several instances
+
+`synchronized` works only inside one Java process. It is not a distributed lock. Two running copies would each have their
+own seats and waitlist, so together they could enroll twice the capacity, and a learner could hold a seat in both. All
+state is also lost on restart.
+
+### How this could evolve with PostgreSQL
+
+This is not implemented, because the brief rules out a new database. The rules would stay the same; the database would
+replace the in-memory sets and the lock.
+
+| Need | Approach |
+|---|---|
+| No duplicates | One `enrollment` row per learner, with a unique constraint on `(offering_id, learner_id)` and a status of `ENROLLED` or `WAITLISTED` |
+| Persistent FIFO order | An increasing `queue_number`, assigned while the offering row is locked. Gaps are harmless because only the order matters |
+| Atomic changes | One transaction for each enroll, and one for each drop together with its promotions |
+| Locking | Lock the offering row first with `SELECT ... FOR UPDATE` |
+
+A drop would look like this:
+
+```sql
+BEGIN;
+SELECT capacity FROM offering WHERE id = :offering FOR UPDATE;  -- one change at a time per offering
+DELETE FROM enrollment
+ WHERE offering_id = :offering AND learner_id = :learner AND status = 'ENROLLED';
+-- If no row was deleted, stop and report NOT_ENROLLED.
+-- Otherwise, while seats are open, take waiting learners by queue_number,
+-- skip those who do not qualify, and set the others to ENROLLED.
+COMMIT;
+```
+
+The row lock does the job `synchronized` does today, but it works across every running copy, and different offerings would
+not block each other. It works only if every enroll and drop locks the offering row first. PostgreSQL's default isolation
+level, Read Committed, is then enough.
+
+The unique constraint is a safety net against duplicates. It cannot enforce capacity, which still depends on the row
+lock.
+
+### Options compared
+
+| Option | What it provides | Suitability for this assignment |
+|---|---|---|
+| `synchronized` | One thread at a time within one process, released automatically | **Chosen.** The simplest option that protects the whole workflow |
+| `ReentrantLock` | The same protection, plus timeouts, interruptible waiting and optional fair ordering | Would work, but those extras are not needed, and it must be released by hand in a `finally` block |
+| `ConcurrentHashMap` | Safe individual operations | Not sufficient alone: it cannot protect steps that span seats and the waitlist |
+| Database transactions | Durable, atomic changes shared by several instances, when combined with row locking | The right choice for several instances, but outside the brief |
 
 ## Observability
 
