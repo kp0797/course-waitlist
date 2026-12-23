@@ -206,6 +206,19 @@ class CourseOfferingTest {
         }
 
         @Test
+        void oneDropFillsEveryOpenSeatOnceWaitingLearnersAreEligibleAgain() {
+            CourseOffering offering = offeringWithCapacity(2);
+            enrollAll(offering, "ana", "ben", "cy", "dee", "eve");
+            ineligible.addAll(List.of("cy", "dee", "eve"));
+            offering.drop("ana");
+            ineligible.clear();
+
+            assertThat(offering.drop("ben").promoted()).containsExactly("cy", "dee");
+
+            assertState(offering, List.of("cy", "dee"), List.of("eve"));
+        }
+
+        @Test
         void ineligibleWaitingLearnerDoesNotBlockAnEligibleNewcomer() {
             CourseOffering offering = offeringWithCapacity(1);
             enrollAll(offering, "ana", "ben");

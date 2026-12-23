@@ -3,6 +3,7 @@ package com.example.waitlist.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -45,6 +46,31 @@ class CourseOfferingConcurrencyTest {
         assertThat(results).filteredOn(r -> r.outcome() == EnrollOutcome.ENROLLED).hasSize(1);
         assertThat(offering.snapshot().enrolled()).containsExactly("same-learner");
         assertThat(offering.snapshot().waitlist()).isEmpty();
+    }
+
+    @RepeatedTest(20)
+    void simultaneousDuplicatesJoinAFullCourseWaitlistOnce() throws Exception {
+        List<String> seated = learners(0, CAPACITY);
+        seated.forEach(offering::enroll);
+
+        List<EnrollResult> results = runTogether(Collections.nCopies(LEARNERS, () -> offering.enroll("same-learner")));
+
+        assertThat(results).filteredOn(r -> r.outcome() == EnrollOutcome.WAITLISTED).hasSize(1);
+        assertThat(results).filteredOn(r -> r.outcome() == EnrollOutcome.ALREADY_WAITLISTED).hasSize(LEARNERS - 1);
+        assertThat(offering.snapshot().enrolled()).containsExactlyElementsOf(seated);
+        assertThat(offering.snapshot().waitlist()).containsExactly("same-learner");
+    }
+
+    @RepeatedTest(20)
+    void simultaneousRepeatedDropsPromoteOnlyOneLearner() throws Exception {
+        List<String> everyone = learners(0, CAPACITY + 2);
+        everyone.forEach(offering::enroll);
+
+        List<DropResult> results = runTogether(Collections.nCopies(LEARNERS, () -> offering.drop(everyone.getFirst())));
+
+        assertThat(results).filteredOn(DropResult::dropped).hasSize(1);
+        assertThat(offering.snapshot().enrolled()).containsExactlyElementsOf(everyone.subList(1, CAPACITY + 1));
+        assertThat(offering.snapshot().waitlist()).containsExactly(everyone.getLast());
     }
 
     @RepeatedTest(20)
