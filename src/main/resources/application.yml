@@ -1,3 +1,16 @@
 spring:
   application:
     name: course-waitlist
+
+# The single offering this service manages. The application refuses to start if these are invalid.
+offering:
+  course-code: CS201
+  prerequisite: CS101
+  capacity: 2
+  # Sample learners and the courses they have completed. Stands in for a student-records system.
+  learners:
+    ana: [CS101]
+    ben: [CS101]
+    cy: [CS101, MA101]
+    dee: [CS101]
+    eli: [MA101]
