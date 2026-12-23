@@ -20,8 +20,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Exercises the running application over HTTP, using the sample learners in application.yml. */
-@SpringBootTest(properties = "offering.capacity=1")
+/** Exercises the running application over HTTP, using the learners in test-learners.json. */
+@SpringBootTest(properties = {"offering.capacity=1", "offering.learners-file=classpath:test-learners.json"})
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class EnrollmentApiTest {

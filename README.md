@@ -25,8 +25,19 @@ downloaded by the included wrapper. On Windows, use `mvnw.cmd`.
 ```
 
 The service starts on <http://localhost:8080> with 2 seats and five sample learners. `ana`, `ben`, `cy` and
-`dee` have completed the prerequisite; `eli` has not. Change these in
+`dee` have completed the prerequisite; `eli` has not. This command turns on the `local` profile, which reads them from
+[sample-data/learners.json](sample-data/learners.json). Seats and course codes are set in
 [application.yml](src/main/resources/application.yml).
+
+### Run the packaged application
+
+Sample learners are not included in the packaged application. Give it the location of your own learner file, in the same
+format as the sample. It will not start if the file is missing or unusable.
+
+```bash
+./mvnw package
+OFFERING_LEARNERSFILE=file:/path/to/learners.json java -jar target/course-waitlist-1.0.0.jar
+```
 
 ### Try it
 
@@ -88,6 +99,8 @@ JSON logs, set the environment variable `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
 
 - **Data is lost on restart, and only one copy of the service can run.** Seats and waitlist live in memory. Running
   several copies would need a shared database with transactions.
+- **Learner records are read once, at startup.** Changes to the file need a restart, which also clears seats and the
+  waitlist. A real deployment would read from the student-records system instead.
 - **There is no login.** Anyone who can reach the service can enroll or drop any learner, list learner ids, and read
   the metrics. Put it behind authentication before real use.
 - **A waiting learner cannot leave the waitlist.** The brief only covers dropping a seat. They could be promoted

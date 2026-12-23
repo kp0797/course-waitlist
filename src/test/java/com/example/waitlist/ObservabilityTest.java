@@ -14,9 +14,10 @@ class ObservabilityTest {
     @Test
     void metricsReflectRequestsPromotionsSeatsAndQueue() {
         Set<String> completed = Set.of("CS101");
-        OfferingProperties properties = new OfferingProperties("CS201", "CS101", 1,
+        OfferingProperties properties = new OfferingProperties("CS201", "CS101", 1, null);
+        LearnerDirectory learners = new LearnerDirectory(
                 Map.of("ana", completed, "ben", completed, "cy", completed));
-        EnrollmentService service = new EnrollmentService(properties, new LearnerDirectory(properties), metrics);
+        EnrollmentService service = new EnrollmentService(properties, learners, metrics);
 
         assertThat(metrics.get("enrollment.seats.available").gauge().value()).isEqualTo(1);
         service.enroll("ana");

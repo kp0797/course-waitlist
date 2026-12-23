@@ -25,7 +25,7 @@ flowchart LR
 |---|---|---|
 | Enrolled learners | Insertion-ordered set | A set cannot hold a learner twice |
 | Waitlist | Insertion-ordered set | Iteration order is arrival order; re-adding a learner keeps their place |
-| Completed courses | Map of learner id to course codes | Loaded from configuration; stands in for a student-records system |
+| Completed courses | Map of learner id to course codes | Read at startup from an external JSON file; stands in for a student-records system |
 
 ## Invariants
 
@@ -86,6 +86,15 @@ from injecting false lines into the log.
 
 `promotedLearnerIds` is a list because one drop can fill several seats, if earlier seats stayed open while everyone
 waiting was ineligible.
+
+## Learner records
+
+`offering.learners-file` gives the location of a JSON file of learner ids and completed courses. It has no default, so
+the application refuses to start without one instead of silently using sample data. The sample file is outside the
+packaged application and is only used by the `local` profile; tests have their own copy.
+
+In a full product these records would come from the student-records system. Only `LearnerDirectory` would need to change,
+along with the locking consideration described below.
 
 ## Concurrency and persistence
 

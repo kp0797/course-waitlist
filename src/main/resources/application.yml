@@ -13,10 +13,5 @@ offering:
   course-code: CS201
   prerequisite: CS101
   capacity: 2
-  # Sample learners and the courses they have completed. Stands in for a student-records system.
-  learners:
-    ana: [CS101]
-    ben: [CS101]
-    cy: [CS101, MA101]
-    dee: [CS101]
-    eli: [MA101]
+  # Required: where to read learner records, for example file:/etc/course-waitlist/learners.json.
+  # Set it with the environment variable OFFERING_LEARNERSFILE. No default, so sample data is never used by accident.

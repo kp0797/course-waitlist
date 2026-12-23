@@ -1,0 +1,3 @@
+# Local development only: ./mvnw spring-boot:run turns this profile on.
+offering:
+  learners-file: file:sample-data/learners.json
