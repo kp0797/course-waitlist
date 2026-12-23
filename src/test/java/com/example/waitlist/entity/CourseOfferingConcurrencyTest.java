@@ -1,4 +1,4 @@
-package com.example.waitlist;
+package com.example.waitlist.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

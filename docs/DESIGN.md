@@ -19,6 +19,20 @@ flowchart LR
 
 `CourseOffering` is plain Java with no Spring dependency, so the rules can be read and tested on their own.
 
+The code is grouped by role under `com.example.waitlist`, and the tests follow the same layout:
+
+| Package | Contains |
+|---|---|
+| `controller` | HTTP endpoints |
+| `dto` | Request and response bodies |
+| `service` | Coordination, logs and metrics |
+| `entity` | The offering, its rules and their results |
+| `repository` | Learner records |
+| `config` | Validated settings |
+| `exception` | Refusals and how they become HTTP errors |
+
+`entity` holds plain in-memory objects, not database entities, because the brief rules out a database.
+
 ## Data
 
 | Data | Held as | Notes |

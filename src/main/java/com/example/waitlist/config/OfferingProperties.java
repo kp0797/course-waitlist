@@ -1,4 +1,4 @@
-package com.example.waitlist;
+package com.example.waitlist.config;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

@@ -71,8 +71,8 @@ request and every push to `main`.
 
 ## Where each acceptance criterion is met
 
-Rules are in [CourseOffering](src/main/java/com/example/waitlist/CourseOffering.java). Tests are in
-[CourseOfferingTest](src/test/java/com/example/waitlist/CourseOfferingTest.java) unless another file is named.
+Rules are in [CourseOffering](src/main/java/com/example/waitlist/entity/CourseOffering.java). Tests are in
+[CourseOfferingTest](src/test/java/com/example/waitlist/entity/CourseOfferingTest.java) unless another file is named.
 
 | # | Criterion | Evidence |
 |---|---|---|
@@ -80,8 +80,8 @@ Rules are in [CourseOffering](src/main/java/com/example/waitlist/CourseOffering.
 | 2 | Join the waitlist once; no duplicates | `eligibleLearnersJoinTheWaitlistInOrderWhenFull`, `repeatRequestFromEnrolledLearnerChangesNothing`, `repeatRequestFromWaitingLearnerKeepsTheirOriginalPlace` |
 | 3 | A drop promotes the earliest eligible learner | `promotesWaitingLearnersInArrivalOrder` |
 | 4 | Ineligible learners are never enrolled or promoted; one consistent policy | `learnerWithoutPrerequisite…` tests and the `SkipAndRetain` group |
-| 5 | Invalid requests and repeated drops are clear and harmless | `repeatedDropChangesNothingAndDoesNotPromoteAgain`, and the HTTP checks in [EnrollmentApiTest](src/test/java/com/example/waitlist/EnrollmentApiTest.java) |
-| 6 | Required test coverage, including concurrency | All of the above and [CourseOfferingConcurrencyTest](src/test/java/com/example/waitlist/CourseOfferingConcurrencyTest.java) |
+| 5 | Invalid requests and repeated drops are clear and harmless | `repeatedDropChangesNothingAndDoesNotPromoteAgain`, and the HTTP checks in [EnrollmentApiTest](src/test/java/com/example/waitlist/controller/EnrollmentApiTest.java) |
+| 6 | Required test coverage, including concurrency | All of the above and [CourseOfferingConcurrencyTest](src/test/java/com/example/waitlist/entity/CourseOfferingConcurrencyTest.java) |
 | 7 | Record of AI use | [AI usage record](docs/AI_USAGE.md) |
 
 ## Monitoring

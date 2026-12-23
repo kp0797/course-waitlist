@@ -1,9 +1,15 @@
-package com.example.waitlist;
+package com.example.waitlist.controller;
 
+import com.example.waitlist.config.OfferingProperties;
+import com.example.waitlist.dto.DropResponse;
+import com.example.waitlist.dto.EnrollRequest;
+import com.example.waitlist.dto.EnrollResponse;
+import com.example.waitlist.dto.OfferingResponse;
+import com.example.waitlist.entity.EnrollResult;
+import com.example.waitlist.entity.OfferingSnapshot;
+import com.example.waitlist.service.EnrollmentService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,10 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api")
 public class EnrollmentController {
-
-    private static final String LEARNER_ID = "[A-Za-z0-9_-]{1,64}";
-    private static final String LEARNER_ID_MESSAGE =
-            "must be 1 to 64 letters, digits, hyphens or underscores";
 
     private final EnrollmentService service;
     private final OfferingProperties properties;
@@ -44,7 +46,9 @@ public class EnrollmentController {
 
     @DeleteMapping("/enrollments/{learnerId}")
     public DropResponse drop(
-            @PathVariable @Pattern(regexp = LEARNER_ID, message = LEARNER_ID_MESSAGE) String learnerId) {
+            @PathVariable
+            @Pattern(regexp = EnrollRequest.LEARNER_ID, message = EnrollRequest.LEARNER_ID_MESSAGE)
+            String learnerId) {
         return new DropResponse(learnerId, "DROPPED", service.drop(learnerId).promoted());
     }
 
@@ -53,19 +57,5 @@ public class EnrollmentController {
         OfferingSnapshot snapshot = service.snapshot();
         return new OfferingResponse(properties.courseCode(), properties.prerequisite(), snapshot.capacity(),
                 snapshot.availableSeats(), snapshot.enrolled(), snapshot.waitlist());
-    }
-
-    public record EnrollRequest(
-            @NotNull @Pattern(regexp = LEARNER_ID, message = LEARNER_ID_MESSAGE) String learnerId) {
-    }
-
-    public record EnrollResponse(String learnerId, EnrollOutcome outcome, Integer waitlistPosition) {
-    }
-
-    public record DropResponse(String learnerId, String outcome, List<String> promotedLearnerIds) {
-    }
-
-    public record OfferingResponse(String courseCode, String prerequisite, int capacity, int availableSeats,
-                                   List<String> enrolled, List<String> waitlist) {
     }
 }

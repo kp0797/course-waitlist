@@ -1,4 +1,4 @@
-package com.example.waitlist;
+package com.example.waitlist.exception;
 
 import java.util.List;
 import org.springframework.context.MessageSourceResolvable;

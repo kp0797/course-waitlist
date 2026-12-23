@@ -1,7 +1,9 @@
-package com.example.waitlist;
+package com.example.waitlist.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.waitlist.config.OfferingProperties;
+import com.example.waitlist.repository.LearnerDirectory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Map;
 import java.util.Set;

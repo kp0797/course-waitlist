@@ -1,10 +1,10 @@
-package com.example.waitlist;
+package com.example.waitlist.entity;
 
-import static com.example.waitlist.EnrollOutcome.ALREADY_ENROLLED;
-import static com.example.waitlist.EnrollOutcome.ALREADY_WAITLISTED;
-import static com.example.waitlist.EnrollOutcome.ENROLLED;
-import static com.example.waitlist.EnrollOutcome.PREREQUISITE_NOT_MET;
-import static com.example.waitlist.EnrollOutcome.WAITLISTED;
+import static com.example.waitlist.entity.EnrollOutcome.ALREADY_ENROLLED;
+import static com.example.waitlist.entity.EnrollOutcome.ALREADY_WAITLISTED;
+import static com.example.waitlist.entity.EnrollOutcome.ENROLLED;
+import static com.example.waitlist.entity.EnrollOutcome.PREREQUISITE_NOT_MET;
+import static com.example.waitlist.entity.EnrollOutcome.WAITLISTED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

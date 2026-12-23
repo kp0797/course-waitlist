@@ -1,6 +1,14 @@
-package com.example.waitlist;
+package com.example.waitlist.service;
 
-import com.example.waitlist.RequestRejectedException.Reason;
+import com.example.waitlist.config.OfferingProperties;
+import com.example.waitlist.entity.CourseOffering;
+import com.example.waitlist.entity.DropResult;
+import com.example.waitlist.entity.EnrollOutcome;
+import com.example.waitlist.entity.EnrollResult;
+import com.example.waitlist.entity.OfferingSnapshot;
+import com.example.waitlist.exception.RequestRejectedException.Reason;
+import com.example.waitlist.exception.RequestRejectedException;
+import com.example.waitlist.repository.LearnerDirectory;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;

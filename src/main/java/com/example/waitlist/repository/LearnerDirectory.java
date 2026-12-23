@@ -1,5 +1,6 @@
-package com.example.waitlist;
+package com.example.waitlist.repository;
 
+import com.example.waitlist.config.OfferingProperties;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.Set;
@@ -21,7 +22,7 @@ public class LearnerDirectory {
         this(read(properties.learnersFile(), json));
     }
 
-    LearnerDirectory(Map<String, Set<String>> completedCourses) {
+    public LearnerDirectory(Map<String, Set<String>> completedCourses) {
         completedCourses.forEach(this::setCompletedCourses);
     }
 

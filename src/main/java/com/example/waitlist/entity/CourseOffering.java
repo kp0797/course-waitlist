@@ -1,4 +1,4 @@
-package com.example.waitlist;
+package com.example.waitlist.entity;
 
 import java.util.ArrayList;
 import java.util.Iterator;

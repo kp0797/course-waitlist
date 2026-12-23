@@ -1,4 +1,4 @@
-package com.example.waitlist;
+package com.example.waitlist.exception;
 
 import org.springframework.http.HttpStatus;
 

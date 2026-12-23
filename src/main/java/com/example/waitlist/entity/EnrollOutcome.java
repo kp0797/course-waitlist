@@ -1,4 +1,4 @@
-package com.example.waitlist;
+package com.example.waitlist.entity;
 
 public enum EnrollOutcome {
     ENROLLED,
