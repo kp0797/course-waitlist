@@ -6,32 +6,164 @@ The service handles enrollment, dropping and waitlist promotion for one offering
 it uses the brief's fallback: a small service with an in-memory store. A frontend, course catalog, login, database and
 deployment are excluded by the brief.
 
-## Structure
+## Architecture
+
+This is one Spring Boot application. Solid arrows are direct calls or use; dotted arrows are error paths.
 
 ```mermaid
-flowchart LR
-    Client -->|HTTP| Controller[EnrollmentController<br/>validates input, sets status codes]
-    Controller --> Service[EnrollmentService<br/>known learner?, logs, metrics]
-    Service --> Offering[CourseOffering<br/>seats, waitlist, lock, all rules]
-    Service --> Directory[LearnerDirectory<br/>completed courses]
-    Offering -.->|meets prerequisite?| Directory
+flowchart TD
+    Client([Client])
+
+    subgraph Spring["Managed by Spring"]
+        Controller["EnrollmentController<br/>HTTP endpoints"]
+        Service["EnrollmentService<br/>coordination, logs, metrics"]
+        Directory["LearnerDirectory<br/>completed courses"]
+        Errors["ApiExceptionHandler<br/>errors to HTTP responses"]
+    end
+
+    subgraph Plain["Plain Java, no Spring"]
+        DTOs["DTOs<br/>request and response bodies"]
+        Offering["CourseOffering<br/>seats, waitlist, lock, rules"]
+    end
+
+    Client -->|"HTTP and JSON"| Controller
+    Controller -->|"reads and builds"| DTOs
+    Controller -->|"calls"| Service
+    Service -->|"looks up learners"| Directory
+    Service -->|"creates with a predicate, then calls"| Offering
+    Controller -.->|"invalid input"| Errors
+    Service -.->|"RequestRejectedException"| Errors
+    Errors -.->|"problem details"| Client
 ```
 
-`CourseOffering` is plain Java with no Spring dependency, so the rules can be read and tested on their own.
+**`CourseOffering` does not depend on `LearnerDirectory`.** Its constructor takes a capacity and a
+`Predicate<String>` that answers "does this learner meet the prerequisite?". `EnrollmentService` supplies that predicate:
 
-The code is grouped by role under `com.example.waitlist`, and the tests follow the same layout:
+```java
+new CourseOffering(properties.capacity(),
+        learnerId -> learners.hasCompleted(learnerId, properties.prerequisite()));
+```
 
-| Package | Contains |
-|---|---|
-| `controller` | HTTP endpoints |
-| `dto` | Request and response bodies |
-| `service` | Coordination, logs and metrics |
-| `entity` | The offering, its rules and their results |
-| `repository` | Learner records |
-| `config` | Validated settings |
-| `exception` | Refusals and how they become HTTP errors |
+`CourseOffering` calls the predicate without knowing where the answer comes from. Tests pass in a simple rule instead.
 
-`entity` holds plain in-memory objects, not database entities, because the brief rules out a database.
+### Components
+
+| Component | Package | Responsibility |
+|---|---|---|
+| [EnrollmentController](../src/main/java/com/example/waitlist/controller/EnrollmentController.java) | `controller` | Validates the learner id format, calls the service, and chooses the success status code |
+| [DTOs](../src/main/java/com/example/waitlist/dto) | `dto` | `EnrollRequest`, `EnrollResponse`, `DropResponse` and `OfferingResponse` define the JSON sent and received |
+| [EnrollmentService](../src/main/java/com/example/waitlist/service/EnrollmentService.java) | `service` | Coordinates each request, as described below |
+| [CourseOffering](../src/main/java/com/example/waitlist/entity/CourseOffering.java) | `entity` | Owns the seats, the waitlist and the lock, and applies every enrollment, drop and promotion rule |
+| [LearnerDirectory](../src/main/java/com/example/waitlist/repository/LearnerDirectory.java) | `repository` | Loads learner records at startup; answers whether a learner exists and has completed a course |
+| [Exception handling](../src/main/java/com/example/waitlist/exception) | `exception` | `RequestRejectedException` carries the reason for a refusal; `ApiExceptionHandler` turns it, and invalid input, into an error response |
+| [OfferingProperties](../src/main/java/com/example/waitlist/config/OfferingProperties.java) | `config` | Validated settings: course codes, capacity and learner file. Used by the controller, service and directory; left out of the diagram for clarity |
+
+The `entity` package also holds the small result types that `CourseOffering` returns. These are plain in-memory objects,
+not database entities, because the brief rules out a database. The tests follow the same package layout.
+
+### Why the rules live in `CourseOffering`
+
+- **The rules share the same data.** Capacity, duplicates, queue order and promotion all depend on the seats and waitlist
+  together. Keeping them in one class means no other code can change one without the other.
+- **One lock protects all of it.** A drop and its promotion happen as one step.
+- **There is one route to a seat.** Enrolling and dropping both use the same private method, `fillOpenSeats`, so the
+  promotion policy cannot differ between them.
+- **The rules can be tested alone,** without starting Spring or sending HTTP requests.
+
+### What `EnrollmentService` coordinates
+
+For each enroll or drop request, the service:
+
+1. refuses learners who are not in `LearnerDirectory`;
+2. calls `CourseOffering`, which decides the outcome;
+3. writes one log line and updates the metrics;
+4. returns the result, or throws `RequestRejectedException` if the request was refused.
+
+It makes no seat or waitlist decisions itself.
+
+## Request flows
+
+In both diagrams, "Predicate" is the function `EnrollmentService` gave to `CourseOffering`. It looks up the learner in
+`LearnerDirectory`.
+
+### Enrollment
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Controller as EnrollmentController
+    participant Service as EnrollmentService
+    participant Offering as CourseOffering
+    participant Predicate
+
+    Client->>Controller: POST /api/enrollments
+    Note over Controller: Invalid id: 400
+    Controller->>Service: enroll(learnerId)
+    Note over Service: Unknown learner: 404
+    Service->>Offering: enroll(learnerId)
+    Note over Offering: Holds the lock until it returns
+    alt Already enrolled
+        Offering-->>Service: ALREADY_ENROLLED
+    else Not enrolled
+        Offering->>Predicate: Does the learner qualify?
+        Predicate-->>Offering: yes or no
+        alt No
+            Offering-->>Service: PREREQUISITE_NOT_MET, or ALREADY_WAITLISTED if waiting
+        else Yes
+            Note over Offering: Join the queue, or keep the existing place
+            loop While a seat is open and learners remain in the queue
+                Offering->>Predicate: Does the next learner qualify?
+                Predicate-->>Offering: yes: give seat, no: skip and keep place
+            end
+            Offering-->>Service: ENROLLED, WAITLISTED or ALREADY_WAITLISTED
+        end
+    end
+    Note over Service: Log and count the outcome
+    Service-->>Controller: Result, or refusal if prerequisite not met
+    Controller-->>Client: 201, 202 or 200 (422 if refused)
+```
+
+### Drop and promotion
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Controller as EnrollmentController
+    participant Service as EnrollmentService
+    participant Offering as CourseOffering
+    participant Predicate
+
+    Client->>Controller: DELETE /api/enrollments/{learnerId}
+    Note over Controller: Invalid id: 400
+    Controller->>Service: drop(learnerId)
+    Note over Service: Unknown learner: 404
+    Service->>Offering: drop(learnerId)
+    Note over Offering: Holds the lock until it returns
+    alt Learner holds no seat
+        Offering-->>Service: Not dropped, nothing changed
+    else Learner holds a seat
+        Note over Offering: Remove the learner from their seat
+        loop While a seat is open and learners remain in the queue
+            Offering->>Predicate: Does the next learner qualify?
+            Predicate-->>Offering: yes: give seat, no: skip and keep place
+        end
+        Offering-->>Service: Dropped, with promoted learners
+    end
+    Note over Service: Log and count the outcome
+    Service-->>Controller: Result, or refusal if no seat was held
+    Controller-->>Client: 200 with promoted learners (409 if refused)
+```
+
+`ApiExceptionHandler` produces the error responses (400, 404, 409 and 422).
+
+### Where the prerequisite is checked
+
+| When | Where | If the learner does not qualify |
+|---|---|---|
+| Asking to enroll | `CourseOffering.enroll` | A new learner is refused; a waiting learner keeps their place |
+| Being considered for a seat | `CourseOffering.fillOpenSeats`, used by both enroll and drop | Skipped, but keeps their place |
+
+Both use the same predicate, so the rule cannot differ between enrollment and promotion.
 
 ## Data
 
