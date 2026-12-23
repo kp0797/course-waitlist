@@ -86,6 +86,17 @@ class CourseOfferingTest {
         }
 
         @Test
+        void enrolledLearnerWhoLosesThePrerequisiteKeepsTheirSeat() {
+            CourseOffering offering = offeringWithCapacity(1);
+            offering.enroll("ana");
+            ineligible.add("ana");
+
+            assertThat(offering.enroll("ana").outcome()).isEqualTo(ALREADY_ENROLLED);
+
+            assertState(offering, List.of("ana"), List.of());
+        }
+
+        @Test
         void learnerWithoutPrerequisiteIsRefusedWhenSeatsAreOpen() {
             CourseOffering offering = offeringWithCapacity(1);
             ineligible.add("ana");
@@ -179,6 +190,17 @@ class CourseOfferingTest {
             assertThat(offering.drop("ana").promoted()).containsExactly("cy");
 
             assertState(offering, List.of("cy"), List.of("ben"));
+        }
+
+        @Test
+        void ineligibleWaitingLearnerWhoAsksAgainKeepsTheirPlace() {
+            CourseOffering offering = offeringWithCapacity(1);
+            enrollAll(offering, "ana", "ben", "cy");
+            ineligible.add("ben");
+
+            assertThat(offering.enroll("ben")).isEqualTo(new EnrollResult(ALREADY_WAITLISTED, 1, List.of()));
+
+            assertState(offering, List.of("ana"), List.of("ben", "cy"));
         }
 
         @Test

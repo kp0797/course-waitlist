@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Timeout;
@@ -88,6 +89,36 @@ class CourseOfferingConcurrencyTest {
         assertThat(offering.snapshot().enrolled()).containsExactlyElementsOf(waiting.subList(0, CAPACITY));
         assertThat(offering.snapshot().waitlist()).startsWith(waiting.subList(CAPACITY, waiting.size()).toArray(String[]::new));
         assertEveryLearnerAppearsOnce(LEARNERS - CAPACITY);
+    }
+
+    /** Everyone waiting is eligible, so a free seat would mean a drop was visible before its promotion. */
+    @RepeatedTest(20)
+    void readersNeverSeeADropWithoutItsPromotion() throws Exception {
+        List<String> everyone = learners(0, 1000);
+        List<String> dropping = everyone.subList(0, 900);
+        everyone.forEach(offering::enroll);
+        AtomicBoolean finished = new AtomicBoolean();
+
+        List<Callable<Integer>> requests = new ArrayList<>(Collections.nCopies(4, () -> {
+            int mostFreeSeats = 0;
+            while (!finished.get()) {
+                mostFreeSeats = Math.max(mostFreeSeats, offering.snapshot().availableSeats());
+                Thread.yield(); // Let the drops take the lock too.
+            }
+            return mostFreeSeats;
+        }));
+        requests.add(() -> {
+            try {
+                dropping.forEach(offering::drop);
+            } finally {
+                finished.set(true);
+            }
+            return 0;
+        });
+
+        assertThat(runTogether(requests)).containsOnly(0);
+        assertThat(offering.snapshot().enrolled()).containsExactlyElementsOf(everyone.subList(900, 900 + CAPACITY));
+        assertThat(offering.snapshot().waitlist()).containsExactlyElementsOf(everyone.subList(900 + CAPACITY, 1000));
     }
 
     private void assertEveryLearnerAppearsOnce(int expectedTotal) {
