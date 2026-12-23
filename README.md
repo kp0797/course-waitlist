@@ -10,10 +10,14 @@ when the course is full. When a seat opens, the learner who has waited longest a
 | A seat is free and the learner has completed the prerequisite | They are enrolled |
 | The course is full and the learner has completed the prerequisite | They join the end of the waitlist |
 | The learner has not completed the prerequisite | They are refused, and do not join the waitlist |
-| The learner asks again | Nothing changes; they are told their current status |
+| An enrolled or waiting learner asks again | Nothing changes; they are told their current status |
 | An enrolled learner drops | The earliest eligible waiting learner gets the seat |
 | A waiting learner no longer meets the prerequisite when a seat opens | They are **skipped but keep their place**, and are considered again next time |
 | A learner drops twice, or drops without a seat | They get a clear error and nothing changes |
+| A learner drops and later requests enrollment again | They can re-enroll if they still meet the prerequisite; if the course is full, they join the end of the waitlist |
+
+"A learner may enroll only once" means one active enrollment or waitlist entry at a time, not one enrollment request for
+the lifetime of the offering.
 
 ## Run it
 

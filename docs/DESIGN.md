@@ -230,6 +230,11 @@ place, and is considered again the next time seats are filled. An ineligible lea
 | Remove the learner | A temporary record error would cost them their place |
 | Wait for the learner at the front | One ineligible learner would block everyone behind them while a seat sits empty |
 
+**Enrolling again after dropping.** The brief says a learner may enroll only once. This is read as one active entry, not
+one enrollment ever. A learner can have only one active enrollment or waitlist entry at a time. After dropping an
+enrollment, the learner may submit a new enrollment request, provided they still satisfy the prerequisite. If the course
+is full, they join the end of the waitlist. This is covered by `droppedLearnerRejoinsAtTheBackOfTheQueue`.
+
 **One route to a seat.** An eligible learner is always added to the waitlist first, and then open seats are filled from
 the front. When a seat is free and nobody eligible is ahead, they are enrolled within the same request.
 
